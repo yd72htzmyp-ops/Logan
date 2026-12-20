@@ -1,4 +1,4 @@
-# Film — iPhone app
+# Instant — iPhone app
 
 A small native wrapper around `../index.html`. The app bundles the page and its fonts, so it runs offline, full screen, with live camera preview and a **Save to phone** button that saves straight to Photos.
 
