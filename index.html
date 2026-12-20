@@ -27,6 +27,17 @@ button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px so
 .grid3{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.33% - .5px),#fff5 calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),#fff5 0 calc(66.66% + .5px),transparent 0),linear-gradient(transparent calc(33.33% - .5px),#fff5 calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),#fff5 0 calc(66.66% + .5px),transparent 0)}
 .focus{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:1.5px solid #ffd27a;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .4s}
 .focus.on{opacity:1;transition:none}
+.focus.hunt{opacity:1;border-color:#fff;transition:none}
+.focus.lock{opacity:1;border-color:#8dff8a;transition:none}
+/* cheap digicam screen: chunky pixels, washed-out colour, scanlines, glare that comes and goes */
+.frame.cheap canvas{image-rendering:pixelated;filter:contrast(.8) saturate(.82) brightness(1.06)}
+.frame.cheap.sun canvas{filter:contrast(.5) saturate(.55) brightness(1.35)}
+.glass,.glare{position:absolute;inset:0;pointer-events:none}
+.glass{background:repeating-linear-gradient(0deg,#0004 0 1px,transparent 1px 3px)}
+.glare{background:radial-gradient(ellipse 60% 50% at 50% 50%,#fffef6 0%,#fffcefd0 30%,#fff6dd60 60%,transparent 80%) no-repeat;background-size:180% 180%;opacity:0;mix-blend-mode:screen;animation:glare 23s ease-in-out infinite alternate}
+@keyframes glare{0%{background-position:10% 0%}50%{background-position:85% 60%}100%{background-position:25% 100%}}
+.tag.busy{animation:blink .45s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
 .stamp{position:absolute;right:6%;bottom:4.5%;font:700 clamp(12px,3.6vw,18px)/1 ui-monospace,"Courier New",monospace;color:#ff8a2a;text-shadow:0 0 6px #ff5a00aa;letter-spacing:.06em;pointer-events:none}
 .badge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:14px;font-weight:700;background:#000a;border-radius:999px;padding:6px 14px;pointer-events:none}
 .pill{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:4px;background:#000a;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:999px;padding:4px;white-space:nowrap}
@@ -94,7 +105,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .acts{display:flex;gap:8px;justify-content:center;padding:12px 16px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;width:max-content;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.frame.flash::after,.strip img.dev{animation:none}.drawer{transition:none}}
+@media(prefers-reduced-motion:reduce){.frame.flash::after,.strip img.dev,.glare,.tag.busy{animation:none}.drawer{transition:none}}
 </style>
 </head>
 <body>
@@ -102,6 +113,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
   <div class="vf" id="vf">
     <div class="frame" id="frame">
       <canvas id="cv" aria-label="Viewfinder. Tap to focus, press and hold to compare with the original."></canvas>
+      <div class="glass" id="glass" hidden></div><div class="glare" id="glare" hidden></div>
       <div class="grid3" id="grid3" hidden></div>
       <div class="focus" id="focus"></div>
       <div class="stamp" id="stamp"></div>
@@ -167,12 +179,14 @@ const FMTS = {'35':{n:'35mm', r:[3,2]}, half:{n:'Half frame', r:[4,3]}, sq:{n:'S
 const FMT_ORDER = ['35','half','sq','pano'];
 const BORDERS = [['none','None'],['scan','Scan'],['strip','Film strip'],['print','Print'],['instant','Instant']];
 const TIMERS = [0,3,10];
+const SCREENS = ['clear','cheap','sunny'];
 
 /* ================= state ================= */
-const DEF = {stock:'sunny', iso:200, f:2.8, sh:125, ec:0, fmt:'35', border:'none', date:false, leak:false, dust:false, flash:false, grid:false, timer:0, str:100, grain:100, glow:100, warm:0, tab:'', shot:0};
+const DEF = {stock:'sunny', iso:200, f:2.8, sh:125, ec:0, fmt:'35', border:'none', date:false, leak:false, dust:false, flash:false, grid:false, timer:0, str:100, grain:100, glow:100, warm:0, tab:'', shot:0, screen:'cheap', quirks:true};
 const st = {...DEF};
 try { const o = JSON.parse(localStorage.getItem('filmcam') || '{}'); for (const k in DEF) if (k in o && typeof o[k] === typeof DEF[k]) st[k] = o[k]; } catch {}
 if (!FMTS[st.fmt]) st.fmt = '35';
+if (!SCREENS.includes(st.screen)) st.screen = 'cheap';
 const persist = () => { try { localStorage.setItem('filmcam', JSON.stringify(st)); } catch {} };
 const stockOf = id => STOCKS.find(s => s.id === id) || STOCKS[0];
 const fmtShutter = s => s === 2 ? '1/2' : `1/${s}`;
@@ -181,6 +195,14 @@ const fmtEV = e => e === 0 ? '0' : (e > 0 ? '+' : '\u2212') + Math.abs(e).toFixe
 const autoShutter = () => { const want = 125*Math.pow(2, log2(st.iso/200) - 2*log2(st.f/2.8)); return SHUT.reduce((a, c) => Math.abs(log2(c/want)) < Math.abs(log2(a/want)) ? c : a); };
 const ev = () => log2(st.iso/200) + log2(125/st.sh) - 2*log2(st.f/2.8);
 let focus = [.5, .5], compare = false;
+/* autofocus hunting: the picture swims in and out of focus for a moment after a tap */
+let huntT0 = 0, huntLen = 0;
+const huntBlur = () => {
+  if (!huntLen) return 0;
+  const t = (performance.now() - huntT0)/huntLen;
+  if (t >= 1) { huntLen = 0; return 0; }
+  return Math.abs(Math.sin(t*Math.PI*2.5))*(1 - t*.8)*.9;
+};
 
 function params(s, final){
   const blur = clamp(log2(5.6/st.f)/log2(4), 0, 1);
@@ -198,7 +220,7 @@ function params(s, final){
     GO: final ? [Math.random(), Math.random()] : live ? [Math.random(), Math.random()] : [.13, .71],
     V: (s.V ?? .25) + blur*.12,
     L: st.leak ? .9 : 0, LP: final ? [Math.random() < .5 ? -.03 : 1.03, .2 + Math.random()*.6] : [1.03, .45],
-    D: st.dust ? 1 : 0, FL: st.flash ? 1 : 0, CA: .5 + blur*.8,
+    D: st.dust ? 1 : 0, FL: st.flash ? 1 : 0, CA: .5 + blur*.8, HB: final ? 0 : huntBlur(),
   };
 }
 const colMajor = m => [m[0][0],m[1][0],m[2][0], m[0][1],m[1][1],m[2][1], m[0][2],m[1][2],m[2][2]];
@@ -256,7 +278,7 @@ precision mediump float;
 varying vec2 v;
 uniform sampler2D t,tb1,tb2,lut,nz;
 uniform vec4 C;uniform vec2 R,FP,GO,LP;uniform vec3 WB,MW;uniform mat3 MX;
-uniform float E,H,BL,TH,B,S,M,ST,G,GS,V,L,D,FL,CA;
+uniform float E,H,BL,TH,B,S,M,ST,G,GS,V,L,D,FL,CA,HB;
 vec3 s(vec2 q){return texture2D(t,C.xy+clamp(q,0.,1.)*C.zw).rgb;}
 vec3 lin(vec3 c){return pow(max(c,0.),vec3(2.2));}
 vec3 tone(vec3 x){x=max(x,0.);return pow(clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.),vec3(1./2.2));}
@@ -265,7 +287,7 @@ void main(){
  vec2 ca=(v-.5)*CA*.004;
  vec3 sh=vec3(s(v+ca).r,s(v).g,s(v-ca).b);
  vec3 b1=texture2D(tb1,v).rgb,b2=texture2D(tb2,v).rgb;
- float df=B*smoothstep(.12,.65,length((v-FP)*vec2(a,1.)));
+ float df=max(B*smoothstep(.12,.65,length((v-FP)*vec2(a,1.))),HB);
  vec3 col=mix(sh,b1,clamp(df*2.,0.,1.));col=mix(col,b2,clamp(df*2.-1.,0.,1.));
  float ex=exp2(E);
  vec3 plain=pow(clamp(lin(col)*ex,0.,1.),vec3(1./2.2));
@@ -421,7 +443,10 @@ function layout(){
   const r = vfEl.getBoundingClientRect(), [sw, sh] = srcDims(), ar = arFor(sw, sh);
   let w = r.width, h = w/ar; if (h > r.height) { h = r.height; w = h*ar; }
   frameEl.style.width = w + 'px'; frameEl.style.height = h + 'px';
-  const d = Math.min(devicePixelRatio || 1, 2), W = Math.round(clamp(w*d, 8, 1200)), H = Math.round(clamp(h*d, 8, 1200));
+  const lo = st.screen !== 'clear';
+  frameEl.classList.toggle('cheap', lo); frameEl.classList.toggle('sun', st.screen === 'sunny');
+  $('glass').hidden = $('glare').hidden = !lo;
+  const d = lo ? 150/Math.max(1, Math.min(w, h)) : Math.min(devicePixelRatio || 1, 2), W = Math.round(clamp(w*d, 8, 1200)), H = Math.round(clamp(h*d, 8, 1200));
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   dirty = true;
 }
@@ -430,9 +455,21 @@ const vfObs = new ResizeObserver(layout); vfObs.observe(vfEl);
 let lutStock = null;
 function syncLUT(){ if (R && lutStock !== st.stock) { R.lut(buildLUT(stockOf(st.stock))); lutStock = st.stock; } }
 
-function loop(){
+let lastFrame = 0, glareV = 0, glareTarget = 0, glareNext = 0;
+const glareEl = $('glare');
+function loop(now){
+  if (st.screen !== 'clear') {
+    if (now > glareNext) {
+      glareTarget = st.screen === 'sunny' ? .55 + Math.random()*.4 : Math.random() < .3 ? .45 + Math.random()*.5 : Math.random()*.15;
+      glareNext = now + 3000 + Math.random()*6000;
+    }
+    glareV += (glareTarget - glareV)*.012; glareEl.style.opacity = glareV.toFixed(3);
+  }
+  if (huntLen) dirty = true;
   if (R) {
-    if (live && video.readyState >= 2) {
+    const slow = st.screen !== 'clear' && now - lastFrame < 80;
+    if (live && video.readyState >= 2 && !slow) {
+      lastFrame = now;
       if (video.videoWidth && (video.videoWidth !== lastVW || video.videoHeight !== lastVH)) { lastVW = video.videoWidth; lastVH = video.videoHeight; layout(); }
       syncLUT(); R.upload(video); R.render(cropFor(video.videoWidth, video.videoHeight, facing === 'user'), params(stockOf(st.stock), false));
     } else if (!live && still && dirty) {
@@ -484,7 +521,7 @@ function loadFile(f){
 }
 
 /* tap to focus, hold to compare */
-let holdT = 0, held = false;
+let holdT = 0, held = false, focusT = 0;
 frameEl.addEventListener('pointerdown', e => {
   if (e.target.closest('.pill')) return;
   held = false; clearTimeout(holdT);
@@ -497,7 +534,12 @@ const endHold = e => {
   const r = frameEl.getBoundingClientRect();
   focus = [clamp((e.clientX - r.left)/r.width, 0, 1), clamp((e.clientY - r.top)/r.height, 0, 1)];
   const fo = $('focus'); fo.style.left = focus[0]*100 + '%'; fo.style.top = focus[1]*100 + '%';
-  fo.classList.add('on'); requestAnimationFrame(() => requestAnimationFrame(() => fo.classList.remove('on')));
+  const fade = c => requestAnimationFrame(() => requestAnimationFrame(() => fo.classList.remove(c)));
+  clearTimeout(focusT); fo.className = 'focus';
+  if (st.quirks) {
+    huntT0 = performance.now(); huntLen = 450 + Math.random()*650; fo.classList.add('hunt');
+    focusT = setTimeout(() => { fo.classList.replace('hunt', 'lock'); fade('lock'); }, huntLen);
+  } else { fo.classList.add('on'); fade('on'); }
   dirty = true;
 };
 frameEl.addEventListener('pointerup', endHold);
@@ -519,7 +561,12 @@ async function develop(){
   devR ??= makeRenderer(devCv, true);
   if (!devR) { toast('This browser can\u2019t develop photos'); return; }
   const s = stockOf(st.stock);
-  devR.lut(buildLUT(s)); devR.upload(srcEl); devR.render(crop, {...params(s, true), ST: st.str/100});
+  const p = {...params(s, true), ST: st.str/100};
+  if (st.quirks) {
+    p.E += (Math.random() - .5)*.6;                                   /* the meter is never quite sure */
+    p.HB = Math.max(huntBlur(), Math.random() < .12 ? .12 + Math.random()*.2 : 0); /* shot mid-hunt, or the AF just missed */
+  }
+  devR.lut(buildLUT(s)); devR.upload(srcEl); devR.render(crop, p);
 
   const W = devCv.width, H = devCv.height, m = Math.min(W, H), now = new Date(), frameNo = st.shot + 1;
   const b = st.border;
@@ -706,7 +753,7 @@ function makePreviews(){
   miniR ??= makeRenderer(miniCv, true); if (!miniR) return;
   miniR.upload(srcEl);
   const crop = cropFor(sw, sh, live && facing === 'user');
-  for (const s of STOCKS) { miniR.lut(buildLUT(s)); miniR.render(crop, {...params(s, false), ST:1, L:0, D:0, G:s.G*.6}); previews[s.id] = miniCv.toDataURL('image/jpeg', .8); }
+  for (const s of STOCKS) { miniR.lut(buildLUT(s)); miniR.render(crop, {...params(s, false), ST:1, L:0, D:0, HB:0, G:s.G*.6}); previews[s.id] = miniCv.toDataURL('image/jpeg', .8); }
   miniVer = srcVer; miniFmt = st.fmt;
 }
 function renderPanel(){
@@ -729,6 +776,7 @@ function renderPanel(){
   if (st.tab === 'more') {
     const t = [
       ['date','Date'],['leak','Light leak'],['dust','Dust'],['flash','Flash'],['grid','Grid'],
+      ['quirks','Quirks'],['screen','Screen', SCREENS, v => v],
       ['timer','Timer', TIMERS, v => v ? v + 's' : 'off'],
       ['border','Border', BORDERS.map(b => b[0]), v => BORDERS.find(b => b[0] === v)[1]],
     ];
@@ -742,6 +790,7 @@ function renderPanel(){
       else st[k] = !st[k];
       b.setAttribute('aria-pressed', it[2] ? st[k] !== it[2][0] : st[k]);
       if (it[2]) b.querySelector('span').textContent = it[3](st[k]);
+      if (k === 'screen') layout();
       changed();
     };
     for (const [k, , , , f] of sl) $('r_' + k).oninput = e => { st[k] = +e.target.value; $('o_' + k).textContent = f(st[k]); changed(); };
@@ -805,10 +854,12 @@ async function shoot(){
       for (let i = st.timer; i > 0; i--) { c.textContent = i; await new Promise(r => setTimeout(r, 1000)); }
       c.hidden = true;
     }
+    $('lcd').classList.add('busy');
+    if (st.quirks) await new Promise(r => setTimeout(r, 120 + Math.random()*480)); /* shutter lag */
     shutterSound(); frameEl.classList.remove('flash'); void frameEl.offsetWidth; frameEl.classList.add('flash');
     try { navigator.vibrate?.(18); } catch {}
     await develop();
-  } finally { busy = false; }
+  } finally { busy = false; $('lcd').classList.remove('busy'); }
 }
 $('shoot').onclick = shoot;
 $('openCam').onclick = e => { e.stopPropagation(); $('fileCam').click(); };
