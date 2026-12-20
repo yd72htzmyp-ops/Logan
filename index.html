@@ -6,8 +6,7 @@
 <title>Film camera</title>
 <meta name="claude:search" content="A free film camera app for your phone: shoot or import a photo and develop it with 13 film stocks (colour negative, slide, cinema, black and white, instant) with real grain, halation, lens blur, light leaks, dust and date stamps. Swipe camera-style dials for ISO, aperture, shutter speed and exposure compensation, pick 35mm, half-frame, square or panorama formats and print borders. A dark camera body with a red shutter button, like analog film filter camera apps.">
 <meta name="theme-color" content="#121314">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;800&family=Caveat:wght@600&display=swap" rel="stylesheet">
+<link href="fonts/fonts.css" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--ink:#f2f0ea;--dim:#8f8e88;--line:#2c2d31;--chrome:#e6e2d8;--red:#e5402a;--lcd:#ff9a3c}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -619,6 +618,8 @@ function renderContact(){
 
 /* ================= viewer ================= */
 let downloads = null, vIdx = 0;
+/* inside the iPhone app (ios/), the native side saves straight to Photos */
+const nativeSave = window.webkit?.messageHandlers?.savePhoto || null;
 function openViewer(i, fresh){
   const strip = $('strip'); strip.textContent = '';
   shots.forEach((s, j) => {
@@ -632,7 +633,7 @@ function openViewer(i, fresh){
 function viewerMeta(){
   const s = shots[vIdx]; if (!s) return;
   $('vTitle').textContent = `Frame ${s.frame}`;
-  $('vCap').textContent = (s.cap || s.n) + (downloads ? '' : ' \u00b7 press and hold the photo to save it');
+  $('vCap').textContent = (s.cap || s.n) + (downloads || nativeSave ? '' : ' \u00b7 press and hold the photo to save it');
   $('save').hidden = !downloads && !!window.claude;
 }
 $('strip').addEventListener('scroll', () => {
@@ -647,6 +648,13 @@ $('strip').addEventListener('keydown', e => {
 async function saveCur(){
   const s = shots[vIdx]; if (!s) return;
   const name = `film-${String(s.frame).padStart(2, '0')}-${s.id.slice(-4)}.jpg`;
+  if (nativeSave) {
+    try {
+      const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(s.blob); });
+      await nativeSave.postMessage(url); toast('Saved to Photos');
+    } catch (e) { toast(e?.message || 'Couldn\u2019t save that one'); }
+    return;
+  }
   if (downloads) {
     try { await downloads.save({filename:name, data:s.blob}); toast('Saved'); }
     catch (e) {
