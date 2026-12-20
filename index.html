@@ -21,10 +21,17 @@ button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px so
 .tray::after{content:"";position:absolute;left:12%;right:12%;bottom:0;height:6px;border-radius:3px;background:#050505;box-shadow:inset 0 2px 3px #000,0 1px 0 #2a2b2f}
 .print{position:absolute;left:50%;bottom:6px;width:min(74%,340px);transform:translate(-50%,102%);pointer-events:auto;cursor:pointer;filter:drop-shadow(0 10px 24px #000c)}
 .print img{display:block;width:100%;border-radius:2px}
-.print.out{transform:translate(-50%,calc(-1px*var(--rise,0))) rotate(var(--tilt,0deg));transition:transform 1.1s cubic-bezier(.25,.55,.35,1)}
-.murk{position:absolute;background:#1f2924;-webkit-backdrop-filter:blur(8px) saturate(.3);backdrop-filter:blur(8px) saturate(.3)}
-.murk.go{animation:murk 3s ease-in forwards}
-@keyframes murk{0%{background:#1f2924;opacity:1}35%{background:#4c574e;opacity:.9}70%{background:#b2a385;opacity:.45}100%{background:#d8cdb4;opacity:0}}
+.print.out{transform:translate(-50%,calc(-1px*var(--rise,0))) rotate(var(--tilt,0deg));transition:transform 1.1s cubic-bezier(.3,.6,.35,1.04)}
+.murk{position:absolute;overflow:hidden;background:#1d2723}
+.murk img{position:absolute;max-width:none;border-radius:0;filter:brightness(.18) contrast(.45) saturate(0) blur(6px)}
+.murk::after{content:"";position:absolute;inset:0;background:#26332f;opacity:.9}
+.murk::before{content:"";position:absolute;inset:-20%;z-index:1;background:linear-gradient(115deg,transparent 40%,#ffffff14 50%,transparent 60%);transform:translateX(-60%);pointer-events:none}
+.murk.go img{animation:emerge 3s cubic-bezier(.45,.05,.55,.95) forwards}
+.murk.go::after{animation:milk 3s cubic-bezier(.45,.05,.55,.95) forwards}
+.murk.go::before{animation:sheen 3s ease-in-out forwards}
+@keyframes emerge{0%{filter:brightness(.18) contrast(.45) saturate(0) blur(6px)}30%{filter:brightness(.45) contrast(.55) saturate(.15) sepia(.35) blur(3px)}65%{filter:brightness(.85) contrast(.8) saturate(.6) sepia(.2) blur(1px)}100%{filter:none}}
+@keyframes milk{0%{background:#26332f;opacity:.9}30%{background:#3d4d47;opacity:.6}65%{background:#a89a7e;opacity:.22}100%{background:#d6cbb2;opacity:0}}
+@keyframes sheen{0%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
 .frame{position:relative;overflow:hidden;border-radius:16px;background:#111;touch-action:none}
 .frame canvas{display:block;width:100%;height:100%}
 .frame.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .3s ease-out forwards;pointer-events:none}
@@ -36,7 +43,8 @@ button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px so
 .grid3{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent calc(33.33% - .5px),#fff5 calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),#fff5 0 calc(66.66% + .5px),transparent 0),linear-gradient(transparent calc(33.33% - .5px),#fff5 calc(33.33% - .5px) calc(33.33% + .5px),transparent 0,transparent calc(66.66% - .5px),#fff5 0 calc(66.66% + .5px),transparent 0)}
 .focus{position:absolute;width:64px;height:64px;margin:-32px 0 0 -32px;border:1.5px solid #ffd27a;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .4s}
 .focus.on{opacity:1;transition:none}
-.focus.hunt{opacity:1;border-color:#fff;transition:none}
+.focus.hunt{opacity:1;border-color:#fff;transition:none;animation:fhunt var(--hl,800ms) cubic-bezier(.3,.7,.4,1) forwards}
+@keyframes fhunt{0%{transform:scale(1.35)}45%{transform:scale(.94)}70%{transform:scale(1.05)}100%{transform:scale(1)}}
 .focus.lock{opacity:1;border-color:#8dff8a;transition:none}
 /* cheap digicam screen: chunky pixels, washed-out colour, scanlines */
 .frame.cheap canvas{image-rendering:pixelated;filter:contrast(.8) saturate(.82) brightness(1.06)}
@@ -111,7 +119,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .acts{display:flex;gap:8px;justify-content:center;padding:12px 16px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;width:max-content;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
-@media(prefers-reduced-motion:reduce){.frame.flash::after,.strip img.dev,.tag.busy,.print,.murk{animation:none;transition:none}.drawer{transition:none}}
+@media(prefers-reduced-motion:reduce){.frame.flash::after,.strip img.dev,.tag.busy,.print{animation:none;transition:none}.murk{display:none}.drawer{transition:none}}
 </style>
 </head>
 <body>
@@ -200,7 +208,8 @@ const huntBlur = () => {
   if (!huntLen) return 0;
   const t = (performance.now() - huntT0)/huntLen;
   if (t >= 1) { huntLen = 0; return 0; }
-  return Math.abs(Math.sin(t*Math.PI*2.5))*(1 - t*.8)*.9;
+  /* one slow swing out of focus, back through sharp, a small overshoot, then lock */
+  return Math.abs(Math.sin(t*Math.PI*1.5))*Math.pow(1 - t, 1.2)*.85;
 };
 
 function params(s, final){
@@ -528,7 +537,7 @@ const endHold = e => {
   const fade = c => requestAnimationFrame(() => requestAnimationFrame(() => fo.classList.remove(c)));
   clearTimeout(focusT); fo.className = 'focus';
   if (st.quirks) {
-    huntT0 = performance.now(); huntLen = 450 + Math.random()*650; fo.classList.add('hunt');
+    huntT0 = performance.now(); huntLen = 650 + Math.random()*550; fo.style.setProperty('--hl', huntLen + 'ms'); fo.classList.add('hunt');
     focusT = setTimeout(() => { fo.classList.replace('hunt', 'lock'); fade('lock'); }, huntLen);
   } else { fo.classList.add('on'); fade('on'); }
   dirty = true;
@@ -649,8 +658,10 @@ function eject(s){
   const wrap = document.createElement('div'); wrap.className = 'print';
   const img = new Image(); img.src = s.url; img.alt = `Photo ${s.frame}, ${s.n}`;
   const murk = document.createElement('div'); murk.className = 'murk';
+  const ghost = new Image(); ghost.src = s.url; ghost.alt = ''; murk.append(ghost);
   const [bx, by, bw, bh] = s.box;
   Object.assign(murk.style, {left: bx*100 + '%', top: by*100 + '%', width: bw*100 + '%', height: bh*100 + '%'});
+  Object.assign(ghost.style, {width: 100/bw + '%', left: -bx/bw*100 + '%', top: -by/bh*100 + '%'}); /* same photo, lined up with the picture area */
   wrap.append(img, murk); $('tray').append(wrap); printEl = wrap;
   wrap.onclick = () => { const i = shots.indexOf(s); stowPrint(); renderThumb(); if (i >= 0) openViewer(i); };
   motorSound();
