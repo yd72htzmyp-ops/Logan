@@ -124,10 +124,25 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .acts{display:flex;gap:8px;justify-content:center;padding:12px 16px}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000d;padding:9px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;width:max-content;max-width:90vw;text-align:center}
 .toast.on{opacity:1}
+.welcome{position:fixed;inset:0;z-index:40;display:grid;place-items:center;padding:24px;background:#000c;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.welcome[hidden]{display:none}
+.wcard{max-width:320px;text-align:center;background:#1a1a1c;border:1px solid var(--line);border-radius:24px;padding:28px 24px 22px}
+.wicon{width:72px;height:72px;margin:0 auto 14px;border-radius:18px;background:url(apple-touch-icon.png) center/cover}
+.wcard h2{margin:0 0 8px;font-family:Caveat,cursive;font-size:36px;font-weight:600;color:var(--ink)}
+.wcard p{margin:0 0 20px;color:var(--dim);font-size:15px;line-height:1.45}
+.wgo{background:var(--red);color:#fff;min-height:46px;padding:0 24px;font-size:16px}
 @media(prefers-reduced-motion:reduce){.frame.flash::after,.strip img.dev,.tag.busy,.print{animation:none;transition:none}.murk{display:none}.drawer{transition:none}}
 </style>
 </head>
 <body>
+<div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="wTitle" hidden>
+  <div class="wcard">
+    <div class="wicon" aria-hidden="true"></div>
+    <h2 id="wTitle">Made for Emily</h2>
+    <p>For the times your digicam stays home. It's set up like your Sony: flash on, 4:3, and the same colors.</p>
+    <button class="btn wgo" id="wGo">Start shooting</button>
+  </div>
+</div>
 <main class="cam">
   <div class="vf" id="vf">
     <div class="frame" id="frame">
@@ -629,7 +644,7 @@ async function develop(){
   const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .93));
   if (!blob) { toast('Couldn\u2019t develop that one'); return; }
   st.shot++; persist(); renderLCD();
-  if (st.shot === PACK) setTimeout(() => toast('That\u2019s the pack \u2014 tap EMPTY to load a new one', 4000), 4500);
+  if (st.shot === PACK && !unlimited()) setTimeout(() => toast('That\u2019s the pack \u2014 tap EMPTY to load a new one', 4000), 4500);
   await addShot({box: [pl/out.width, pt/out.height, W/out.width, H/out.height], id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), blob, n: s.n, at: Date.now(), frame: frameNo,
     cap: `${s.n} \u00b7 ISO ${st.iso} \u00b7 f/${st.f} \u00b7 ${fmtShutter(st.sh)}${st.ec ? ' \u00b7 ' + fmtEV(st.ec) + ' EV' : ''}`});
 }
@@ -793,7 +808,12 @@ function renderInfo(){
   updateHud();
 }
 const PACK = 10;
-const renderLCD = () => { const left = Math.max(0, PACK - st.shot); $('lcd').textContent = left ? `${left} left` : 'EMPTY'; $('lcd').classList.toggle('warn', !left); };
+/* a digital camera has a memory card, not a film pack: no shot limit */
+const unlimited = () => stockOf(st.stock).cat === 'Digital';
+const renderLCD = () => {
+  if (unlimited()) { $('lcd').textContent = `${st.shot} shot${st.shot === 1 ? '' : 's'}`; $('lcd').classList.remove('warn'); $('lcd').setAttribute('aria-label', 'Photos taken'); return; }
+  const left = Math.max(0, PACK - st.shot); $('lcd').textContent = left ? `${left} left` : 'EMPTY'; $('lcd').classList.toggle('warn', !left); $('lcd').setAttribute('aria-label', 'Shots left in this pack');
+};
 
 function changed(){ persist(); renderInfo(); dirty = true; }
 
@@ -823,6 +843,7 @@ function renderPanel(){
       const b = e.target.closest('[data-s]'); if (!b) return;
       st.stock = b.dataset.s; const s = stockOf(st.stock); st.iso = s.iso; st.sh = autoShutter();
       if (s.fmt) { st.fmt = s.fmt; st.border = s.border; layout(); }
+      renderLCD();
       p.querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', x === b));
       changed();
     };
@@ -913,7 +934,7 @@ function motorSound(){
 }
 async function shoot(){
   if (busy) return;
-  if (st.shot >= PACK) { toast('Out of film \u2014 tap EMPTY to load a new pack'); return; }
+  if (st.shot >= PACK && !unlimited()) { toast('Out of film \u2014 tap EMPTY to load a new pack'); return; }
   busy = true;
   try {
     if (st.timer && live) {
@@ -945,7 +966,7 @@ const newPack = () => { st.shot = 0; persist(); renderLCD(); toast('New pack loa
 $('newRoll').onclick = newPack;
 $('lcd').addEventListener('pointerdown', e => e.stopPropagation());
 $('lcd').addEventListener('pointerup', e => e.stopPropagation());
-$('lcd').onclick = e => { e.stopPropagation(); if (st.shot >= PACK) newPack(); else toast(`${PACK - st.shot} shots left in this pack`); };
+$('lcd').onclick = e => { e.stopPropagation(); if (unlimited()) toast(`${st.shot} photos so far \u2014 no limit with Digicam`); else if (st.shot >= PACK) newPack(); else toast(`${PACK - st.shot} shots left in this pack`); };
 $('closeView').onclick = () => $('viewer').classList.remove('on');
 $('save').onclick = saveCur;
 $('del').onclick = () => {
@@ -979,6 +1000,15 @@ function start(saved){
     }; });
   });
 }
+/* one-time welcome note for Emily */
+try {
+  if (!localStorage.getItem('instantcam-welcomed')) {
+    $('welcome').hidden = false;
+    $('wGo').onclick = () => { $('welcome').hidden = true; try { localStorage.setItem('instantcam-welcomed', '1'); } catch {} };
+  }
+} catch {}
+/* works offline once opened: cache the app on the phone (not inside the iPhone app or a preview) */
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.claude?.hot?.snapshot?.(() => ({st}));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 window.claude?.use?.('downloads').then(d => { downloads = d; viewerMeta(); }).catch(() => {});
