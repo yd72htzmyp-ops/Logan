@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Instant camera</title>
-<meta name="claude:search" content="An instant camera app for your phone: shoot or import a photo and watch the print slide out and develop in seconds. Instant film looks (classic, golden, cool, black and white, expired) with real grain, halation, lens blur and focus hunting, 10 shots a pack, 35mm or square prints with the white instant border. A dark camera body with a red shutter button.">
+<meta name="claude:search" content="An instant camera app for your phone, with a Digicam look tuned to a Sony HX80 point-and-shoot: shoot or import a photo and watch the print slide out and develop in seconds. Instant film looks (classic, golden, cool, black and white, expired) with real grain, halation, lens blur and focus hunting, 10 shots a pack, 35mm or square prints with the white instant border. A dark camera body with a red shutter button.">
 <meta name="theme-color" content="#121314">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -177,14 +177,16 @@ const log2 = Math.log2;
    WB white balance, S saturation, MX colour matrix (rows), k contrast, blk/wht print black & white,
    sh/hi/mid per-channel tints for shadows, highlights, midtones, H halation, BL bloom, V vignette, G grain */
 const STOCKS = [
+  /* Emily's Sony DSC-HX80: direct flash, warm punchy colour, deep blacks, clean and sharp, 4:3 with no border */
+  {id:'digicam', n:'Digicam', cat:'Digital', iso:160, fmt:'half', border:'none', DOF:.25, WB:[1.07,1,.9], S:1.12, k:.28, blk:.03, wht:.97, sh:[0,0,.02], hi:[0,0,-.02], mid:[.03,0,-.02], H:0, BL:.06, TH:.8, V:.12, G:.012, GS:.6},
   {id:'instant', n:'Classic', cat:'Instant', iso:400, WB:[1.03,1,.97], S:.8, k:.22, blk:.12, wht:.94, sh:[-.04,.02,.07], hi:[.02,.02,-.06], mid:[0,.025,0], H:.15, BL:.3, V:.38, G:.03},
   {id:'golden', n:'Golden', cat:'Instant', iso:400, WB:[1.1,1,.84], S:.9, k:.25, blk:.1, wht:.95, sh:[.01,0,.04], hi:[.03,.01,-.08], mid:[.07,.02,-.06], H:.25, BL:.35, V:.35, G:.035},
   {id:'cool', n:'Cool', cat:'Instant', iso:400, WB:[.95,1,1.06], S:.75, k:.2, blk:.12, wht:.93, sh:[-.05,.03,.08], hi:[-.01,.02,0], mid:[-.03,.02,.04], H:.12, BL:.25, V:.36, G:.03},
   {id:'mono', n:'Black & white', cat:'Instant', iso:400, M:1, MW:[.35,.5,.15], S:1, k:.3, blk:.1, wht:.93, H:0, BL:.2, V:.36, G:.04},
   {id:'expired', n:'Expired', cat:'Instant', iso:400, WB:[1.06,.97,.95], S:.62, k:.18, blk:.15, wht:.9, sh:[.07,-.02,.06], hi:[.05,.04,-.1], mid:[.07,-.05,.02], H:.3, BL:.35, V:.48, G:.06},
 ];
-const ISOS = [50,100,200,400,800,1600,3200,6400];
-const FS = [1.4,2,2.8,4,5.6,8,11,16,22];
+const ISOS = [50,100,160,200,400,800,1600,3200,6400];
+const FS = [1.4,2,2.8,3.5,4,5.6,8,11,16,22];
 const SHUT = [2000,1000,500,250,125,60,30,15,8,4,2];
 const EVS = [-2,-1.7,-1.3,-1,-.7,-.3,0,.3,.7,1,1.3,1.7,2];
 const FMTS = {'35':{n:'35mm', r:[3,2]}, half:{n:'Half frame', r:[4,3]}, sq:{n:'Square', r:[1,1]}, pano:{n:'Panorama', r:[65,24], land:true}};
@@ -194,7 +196,7 @@ const TIMERS = [0,3,10];
 const SCREENS = ['clear','cheap'];
 
 /* ================= state ================= */
-const DEF = {stock:'instant', iso:400, f:4, sh:125, ec:0, fmt:'35', border:'instant', date:false, leak:false, dust:false, flash:false, grid:false, timer:0, str:100, grain:100, glow:100, warm:0, tab:'', shot:0, screen:'clear', quirks:true};
+const DEF = {stock:'digicam', iso:160, f:3.5, sh:60, ec:-.7, fmt:'half', border:'none', date:false, leak:false, dust:false, flash:true, grid:false, timer:0, str:100, grain:100, glow:100, warm:0, tab:'', shot:0, screen:'clear', quirks:true};
 const st = {...DEF};
 try { const o = JSON.parse(localStorage.getItem('instantcam') || '{}'); for (const k in DEF) if (k in o && typeof o[k] === typeof DEF[k]) st[k] = o[k]; } catch {}
 if (!FMTS[st.fmt]) st.fmt = '35';
@@ -218,7 +220,7 @@ const huntBlur = () => {
 };
 
 function params(s, final){
-  const blur = clamp(log2(5.6/st.f)/log2(4), 0, 1);
+  const blur = clamp(log2(5.6/st.f)/log2(4), 0, 1)*(s.DOF ?? 1);
   const w = st.warm/100, glow = st.glow/100, WB = s.WB || [1,1,1];
   return {
     E: clamp(ev(), -3, 3)*.6 + st.ec,
@@ -780,7 +782,7 @@ function updateHud(){
   $('drawer').classList.toggle('open', !!st.tab);
 }
 function renderInfo(){
-  const e = ev() + st.ec, m = $('meter');
+  const e = ev() + st.ec + (st.flash ? .7 : 0), m = $('meter'); /* the flash adds light */
   m.hidden = Math.abs(e) < .35;
   m.textContent = e > 0 ? `\u25B2 ${fmtEV(+e.toFixed(1))} over` : `\u25BC ${fmtEV(+e.toFixed(1))} under`;
   $('stamp').textContent = st.date ? stampText(new Date()) : '';
