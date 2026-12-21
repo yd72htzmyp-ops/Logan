@@ -944,9 +944,15 @@ async function shoot(){
     }
     $('lcd').classList.add('busy');
     if (st.quirks) await new Promise(r => setTimeout(r, 120 + Math.random()*480)); /* shutter lag */
+    /* real flash: light the phone's LED for a moment so the exposure settles on it, take the frame, then switch it off */
+    const torch = st.flash && live && facing === 'environment' ? video.srcObject?.getVideoTracks?.()[0] : null;
+    let lit = false;
+    if (torch) { try { await torch.applyConstraints({advanced:[{torch:true}]}); lit = true; await new Promise(r => setTimeout(r, 450)); } catch {} }
     shutterSound(); frameEl.classList.remove('flash'); void frameEl.offsetWidth; frameEl.classList.add('flash');
     try { navigator.vibrate?.(18); } catch {}
-    await develop();
+    const dev = develop(); /* the frame is grabbed straight away, before develop's first pause */
+    if (lit) torch.applyConstraints({advanced:[{torch:false}]}).catch(() => {});
+    await dev;
   } finally { busy = false; $('lcd').classList.remove('busy'); }
 }
 $('shoot').onclick = shoot;
