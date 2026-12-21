@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Instant camera</title>
-<meta name="claude:search" content="An instant camera app for your phone, with a Digicam look tuned to a Sony HX80 point-and-shoot: shoot or import a photo and watch the print slide out and develop in seconds. Instant film looks (classic, golden, cool, black and white, expired) with real grain, halation, lens blur and focus hunting, 10 shots a pack, 35mm or square prints with the white instant border. A dark camera body with a red shutter button.">
+<meta name="claude:search" content="An instant camera app for your phone, with a Digicam look tuned to a Sony HX80 point-and-shoot: shoot or import a photo and watch the print slide out and develop in seconds. Instant film looks (classic, golden, cool, black and white, expired) with real grain, halation, lens blur and focus hunting, 35mm or square prints with the white instant border. A dark camera body with a red shutter button.">
 <meta name="theme-color" content="#121314">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -152,7 +152,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
       <div class="focus" id="focus"></div>
       <div class="stamp" id="stamp"></div>
       <div class="badge" id="badge" hidden>Original</div>
-      <div class="top"><button class="tag" id="fmtBtn" aria-label="Change format">35mm</button><span class="tag warn" id="meter" hidden></span><button class="tag lcd" id="lcd" aria-label="Shots left in this pack">10</button></div>
+      <div class="top"><button class="tag" id="fmtBtn" aria-label="Change format">35mm</button><span class="tag warn" id="meter" hidden></span><button class="tag lcd" id="lcd" aria-label="Photos taken">0 shots</button></div>
       <div class="pill" id="pill" hidden><button class="go" id="openCam">Take photo</button><button id="openLib">Library</button></div>
       <div class="count" id="countdown" hidden></div>
     </div>
@@ -168,7 +168,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 </main>
 
 <section class="sheet" id="roll" aria-label="Your roll">
-  <header><h2 id="rollTitle">Your roll</h2><button class="btn" id="newRoll">New pack</button><button class="btn" id="closeRoll">Close</button></header>
+  <header><h2 id="rollTitle">Your roll</h2><button class="btn" id="closeRoll">Close</button></header>
   <div class="contact" id="contact"></div>
 </section>
 <section class="sheet" id="viewer" aria-label="Photo">
@@ -808,8 +808,8 @@ function renderInfo(){
   updateHud();
 }
 const PACK = 10;
-/* a digital camera has a memory card, not a film pack: no shot limit */
-const unlimited = () => stockOf(st.stock).cat === 'Digital';
+/* no film packs: every look shoots without a limit and the corner counts photos taken */
+const unlimited = () => true;
 const renderLCD = () => {
   if (unlimited()) { $('lcd').textContent = `${st.shot} shot${st.shot === 1 ? '' : 's'}`; $('lcd').classList.remove('warn'); $('lcd').setAttribute('aria-label', 'Photos taken'); return; }
   const left = Math.max(0, PACK - st.shot); $('lcd').textContent = left ? `${left} left` : 'EMPTY'; $('lcd').classList.toggle('warn', !left); $('lcd').setAttribute('aria-label', 'Shots left in this pack');
@@ -969,10 +969,10 @@ $('side').onclick = () => { if (live) { facing = facing === 'user' ? 'environmen
 $('thumb').onclick = () => { renderContact(); $('roll').classList.add('on'); };
 $('closeRoll').onclick = () => $('roll').classList.remove('on');
 const newPack = () => { st.shot = 0; persist(); renderLCD(); toast('New pack loaded \u2014 10 shots. Your photos are still here.'); };
-$('newRoll').onclick = newPack;
+
 $('lcd').addEventListener('pointerdown', e => e.stopPropagation());
 $('lcd').addEventListener('pointerup', e => e.stopPropagation());
-$('lcd').onclick = e => { e.stopPropagation(); if (unlimited()) toast(`${st.shot} photos so far \u2014 no limit with Digicam`); else if (st.shot >= PACK) newPack(); else toast(`${PACK - st.shot} shots left in this pack`); };
+$('lcd').onclick = e => { e.stopPropagation(); if (unlimited()) toast(`${st.shot} photo${st.shot === 1 ? '' : 's'} so far`); else if (st.shot >= PACK) newPack(); else toast(`${PACK - st.shot} shots left in this pack`); };
 $('closeView').onclick = () => $('viewer').classList.remove('on');
 $('save').onclick = saveCur;
 $('del').onclick = () => {
