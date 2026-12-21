@@ -178,8 +178,8 @@ const log2 = Math.log2;
    sh/hi/mid per-channel tints for shadows, highlights, midtones, H halation, BL bloom, V vignette, G grain */
 const STOCKS = [
   /* Emily's Sony DSC-HX80, measured from her photos: soft highlights that top out near 85% (almost nothing clips),
-     natural low-key colour, deep blacks, a gentle flash that lifts the middle about 20%, fine digital noise, 4:3 with no border */
-  {id:'digicam', n:'Digicam', cat:'Digital', iso:160, fmt:'half', border:'none', DOF:.25, WB:[1.02,1,.97], S:.95, k:.06, blk:.02, wht:.86, sh:[0,0,.01], hi:[.01,0,-.02], mid:[.02,0,0], H:0, BL:.04, TH:.85, V:.06, G:.018, GS:.6, FB:.3, FD:.25, FT:[1.02,1,.97]},
+     natural low-key colour, deep blacks, a gentle flash that lifts the middle about 20%, 4:3 with no border; kept clean (crisp detail, very little noise) with soft colour */
+  {id:'digicam', n:'Digicam', cat:'Digital', iso:160, fmt:'half', border:'none', DOF:.25, WB:[1.02,1,.97], S:.85, k:.03, blk:.035, wht:.86, sh:[0,0,.01], hi:[.01,0,-.02], mid:[.02,0,0], H:0, BL:.02, TH:.85, V:.06, G:.006, GS:.6, SP:.6, CA:.15, FB:.3, FD:.25, FT:[1.02,1,.97]},
   {id:'instant', n:'Classic', cat:'Instant', iso:400, WB:[1.03,1,.97], S:.8, k:.22, blk:.12, wht:.94, sh:[-.04,.02,.07], hi:[.02,.02,-.06], mid:[0,.025,0], H:.15, BL:.3, V:.38, G:.03},
   {id:'golden', n:'Golden', cat:'Instant', iso:400, WB:[1.1,1,.84], S:.9, k:.25, blk:.1, wht:.95, sh:[.01,0,.04], hi:[.03,.01,-.08], mid:[.07,.02,-.06], H:.25, BL:.35, V:.35, G:.035},
   {id:'cool', n:'Cool', cat:'Instant', iso:400, WB:[.95,1,1.06], S:.75, k:.2, blk:.12, wht:.93, sh:[-.05,.03,.08], hi:[-.01,.02,0], mid:[-.03,.02,.04], H:.12, BL:.25, V:.36, G:.03},
@@ -236,7 +236,7 @@ function params(s, final){
     GO: final ? [Math.random(), Math.random()] : live ? [Math.random(), Math.random()] : [.13, .71],
     V: (s.V ?? .25) + blur*.12,
     L: st.leak ? .9 : 0, LP: final ? [Math.random() < .5 ? -.03 : 1.03, .2 + Math.random()*.6] : [1.03, .45],
-    D: st.dust ? 1 : 0, FL: st.flash ? 1 : 0, FB: s.FB ?? 1.8, FD: s.FD ?? 0, FT: s.FT || [.94,1,1.1], CA: .5 + blur*.8, HB: final ? 0 : huntBlur(),
+    D: st.dust ? 1 : 0, FL: st.flash ? 1 : 0, FB: s.FB ?? 1.8, FD: s.FD ?? 0, FT: s.FT || [.94,1,1.1], CA: (s.CA ?? .5) + blur*.8, SP: s.SP ?? 0, HB: final ? 0 : huntBlur(),
   };
 }
 const colMajor = m => [m[0][0],m[1][0],m[2][0], m[0][1],m[1][1],m[2][1], m[0][2],m[1][2],m[2][2]];
@@ -294,7 +294,7 @@ precision mediump float;
 varying vec2 v;
 uniform sampler2D t,tb1,tb2,lut,nz;
 uniform vec4 C;uniform vec2 R,FP,GO,LP;uniform vec3 WB,MW,FT;uniform mat3 MX;
-uniform float E,H,BL,TH,B,S,M,ST,G,GS,V,L,D,FL,FB,FD,CA,HB;
+uniform float E,H,BL,TH,B,S,M,ST,G,GS,V,L,D,FL,FB,FD,CA,HB,SP;
 vec3 s(vec2 q){return texture2D(t,C.xy+clamp(q,0.,1.)*C.zw).rgb;}
 vec3 lin(vec3 c){return pow(max(c,0.),vec3(2.2));}
 vec3 tone(vec3 x){x=max(x,0.);return pow(clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.),vec3(1./2.2));}
@@ -302,6 +302,7 @@ void main(){
  float a=R.x/R.y;vec2 q=(v-.5)*vec2(a,1.);float dv=length(v-.5)*1.414;
  vec2 ca=(v-.5)*CA*.004;
  vec3 sh=vec3(s(v+ca).r,s(v).g,s(v-ca).b);
+ vec2 o=1./R;vec3 sm=(s(v+vec2(o.x,0.))+s(v-vec2(o.x,0.))+s(v+vec2(0.,o.y))+s(v-vec2(0.,o.y)))*.25;sh=clamp(sh+(sh-sm)*SP,0.,1.);
  vec3 b1=texture2D(tb1,v).rgb,b2=texture2D(tb2,v).rgb;
  float df=max(B*smoothstep(.12,.65,length((v-FP)*vec2(a,1.))),HB);
  vec3 col=mix(sh,b1,clamp(df*2.,0.,1.));col=mix(col,b2,clamp(df*2.-1.,0.,1.));
