@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swing Coach</title>
+<meta name="claude:search" content="A golf swing coach that runs on your phone. Load a video of one swing or a whole practice session; it tracks the body, club and ball, measures tempo, spine angle, knee bend, head movement and turn, compares them with tour pros, and exports a coach video and a one-page PDF report. Dark screen with bright yellow-green lines.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1310">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Swing Coach</h1><p>Load a golf video. Get your numbers, a coach video and a report.</p></header>
+<main>
+  <section id="setup">
+    <form id="form">
+      <div class="grid">
+        <label class="wide">Player name<input id="name" list="players" autocomplete="off" maxlength="40" placeholder="Name for the report"><datalist id="players"></datalist></label>
+        <label>Feet<select id="ft"><option>4</option><option>5</option><option selected>6</option><option>7</option></select></label>
+        <label>Inches<select id="inch"></select></label>
+        <label>Camera<select id="view"><option value="auto">Work it out for me</option><option value="face">Face-on (sees my chest)</option><option value="line">From behind (down the line)</option></select></label>
+        <label>Brand in the footer<input id="brand" maxlength="40" autocomplete="off" placeholder="Optional"></label>
+      </div>
+      <label class="drop" id="drop"><b>Choose a golf video</b><span>One swing or a full session. It stays on this device.</span><input id="file" type="file" accept="video/*"></label>
+      <p id="err" class="err" role="alert" hidden></p>
+    </form>
+    <details><summary>How to film it</summary>
+      <ul>
+        <li>Prop the phone up so it cannot move, about hip high and 10 to 12 feet away.</li>
+        <li>Keep your whole body and the whole club in the picture, even at the top.</li>
+        <li>Use 1080p at 60 or 120 frames a second. 4K works, but it is slower and tracks no better.</li>
+        <li>Use normal video, not slo-mo. Slo-mo makes the tempo number less sure.</li>
+        <li>Stand still for a second before each swing, and hold your finish.</li>
+      </ul>
+    </details>
+    <section id="history" hidden><h2>Past sessions</h2><div id="hist"></div></section>
+  </section>
+
+  <section id="work" hidden aria-live="polite">
+    <h2 id="workTitle">Getting ready</h2>
+    <canvas id="preview" width="10" height="10"></canvas>
+    <progress id="bar" max="1" value="0"></progress><p id="workNote" class="dim"></p>
+    <button id="cancel" class="ghost">Cancel</button>
+  </section>
+
+  <section id="check" hidden>
+    <h2>Are the lines on your body?</h2>
+    <p class="dim">Nothing is judged yet. If a frame shows the wrong moment, step it forward or back.</p>
+    <div id="pick" class="pick"></div>
+    <div id="frames" class="frames"></div>
+    <div class="row"><button id="ok">Looks right, measure it</button><button id="drop1" class="ghost">This is not a swing</button><button class="ghost again">Use another video</button></div>
+  </section>
+
+  <section id="result" hidden></section>
+</main>
+<footer>Practice tips only, not medical advice. Tracking by Google MediaPipe.</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
